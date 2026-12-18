@@ -11,8 +11,8 @@ center for every run, so absorbed vs reflected pulses are easy to compare.
 
 Give one diags directory, or two to compare (e.g. resistors on vs off):
 
-  python plot_microstrip_frames.py run_R50/diags --out frames_R50
-  python plot_microstrip_frames.py run_R50/diags run_open/diags \
+  python plot_microstrip_50ohm_frames.py run_R50/diags --out frames_R50
+  python plot_microstrip_50ohm_frames.py run_R50/diags run_open/diags \
       --labels "50 ohm loads" "open ends" --out frames_compare
 
 Frames from different runs are matched by plotfile index, so use the same
@@ -54,8 +54,10 @@ class Plotfile:
         self.prob_lo = np.array(lines[i].split(), float); i += 1
         self.prob_hi = np.array(lines[i].split(), float); i += 1
         i += 1  # refinement ratios (empty for one level)
-        hi = re.findall(r"\(([-\d,]+)\)", lines[i])[1]; i += 1
-        self.n = np.array(hi.split(","), int) + 1
+        dlo, dhi = re.findall(r"\(([-\d,]+)\)", lines[i])[:2]; i += 1
+        # the index box need not start at 0 (e.g. plotfiles restricted with diag_lo/diag_hi)
+        self.ilo = np.array(dlo.split(","), int)
+        self.n = np.array(dhi.split(","), int) - self.ilo + 1
         self.step = int(lines[i].split()[0]); i += 1
         self.dx = np.array(lines[i].split(), float)
 
@@ -80,6 +82,7 @@ class Plotfile:
                 dtype = "<f8" if order[0] == "8" else ">f8"
                 f.seek(c * ncell * 8, 1)
                 data = np.fromfile(f, dtype=dtype, count=ncell)
+            lo, hi = lo - self.ilo, hi - self.ilo
             out[lo[0]:hi[0] + 1, lo[1]:hi[1] + 1, lo[2]:hi[2] + 1] = data.reshape(shape, order="F")
         return out
 
