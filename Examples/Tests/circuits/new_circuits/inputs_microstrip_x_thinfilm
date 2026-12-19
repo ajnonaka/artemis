@@ -162,7 +162,7 @@ macroscopic.lumped_resistor_z_function(x,y,z) = "R_edge
 my_constants.n_cellx = 880       # Lx = 220 um
 my_constants.n_celly = 120       # Ly = 30 um
 my_constants.n_cellz = 406       # Lz = 20.3 um
-my_constants.max_grid_size = 128
+my_constants.max_grid_size = 880
 my_constants.blocking_factor = 2
 
 my_constants.buf_x = 10.e-6      # line/ground end -> PML
