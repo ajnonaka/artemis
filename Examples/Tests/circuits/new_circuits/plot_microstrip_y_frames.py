@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Frame-by-frame visualization of the microstrip runs (inputs_microstrip_50ohm).
+Frame-by-frame visualization of the microstrip runs (inputs_microstrip_y_50ohm).
 
 Reads AMReX plotfiles directly with numpy (no yt needed) and writes one PNG per
 plotfile. Each frame shows, for each run:
@@ -11,8 +11,8 @@ center for every run, so absorbed vs reflected pulses are easy to compare.
 
 Give one diags directory, or two to compare (e.g. resistors on vs off):
 
-  python plot_microstrip_50ohm_frames.py run_R50/diags --out frames_R50
-  python plot_microstrip_50ohm_frames.py run_R50/diags run_open/diags \
+  python plot_microstrip_y_frames.py run_R50/diags --out frames_R50
+  python plot_microstrip_y_frames.py run_R50/diags run_open/diags \
       --labels "50 ohm loads" "open ends" --out frames_compare
 
 Frames from different runs are matched by plotfile index, so use the same

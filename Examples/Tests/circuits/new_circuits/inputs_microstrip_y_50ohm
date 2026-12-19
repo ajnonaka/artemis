@@ -26,7 +26,7 @@
 #   - pulse mode: a single pulse passes each probe once; no echoes
 #
 # Comparison run with the resistors removed (open-ended line), e.g.
-#   main3d.ex inputs_microstrip_50ohm algo.use_lumped_resistor=0
+#   main3d.ex inputs_microstrip_y_50ohm algo.use_lumped_resistor=0
 # Open ends reflect with Gamma = +1, so expect:
 #   - CW: V_src/I_src mostly reactive (capacitive below the first resonance the
 #     center source can excite, ~v/L = 430 GHz), |V| larger at the ends, slow

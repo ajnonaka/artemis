@@ -91,7 +91,7 @@ amr.max_level = 0
 boundary.field_lo = pml pml pml
 boundary.field_hi = pml pml pml
 
-# Convolutional PML (CFS-CPML, Roden & Gedney); see inputs_microstrip_50ohm.
+# Convolutional PML (CFS-CPML, Roden & Gedney); see inputs_microstrip_y_50ohm.
 #   kappa_max > 1 : also absorbs the evanescent near field that reaches the PML
 #   alpha_max     : complex-frequency shift, as a rate [1/s] (= alpha_SI/eps0);
 #                   keep 2*pi*f_alpha well below the band of interest
