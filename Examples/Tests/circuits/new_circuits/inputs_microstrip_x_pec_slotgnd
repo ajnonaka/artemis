@@ -11,8 +11,8 @@
 #   microstrip_x_pec_slotgnd_ground_slotted.npy  ground plane with slots (default)
 #   microstrip_x_pec_slotgnd_ground_solid.npy    ground plane without slots
 #   microstrip_x_pec_slotgnd_strip.npy           signal line
-# Compare the two ground planes with the same inputs file:
-#   main3d.ex inputs_microstrip_x_pec_slotgnd
+# Slots on/off: pick the ground-plane file in the "SLOTS ON/OFF" block below
+# (macroscopic.sigma_npy_file), or override it on the command line:
 #   main3d.ex inputs_microstrip_x_pec_slotgnd macroscopic.sigma_npy_file=microstrip_x_pec_slotgnd_ground_solid.npy
 #
 # Geometry (dx = dz = 50 nm, dy = 250 nm; every metal edge on a node):
@@ -131,7 +131,11 @@ algo.use_lumped_resistor = 1   # set to 0 for an open-ended comparison run
 ###############
 algo.use_PEC_mask = 1
 macroscopic.sigma_npy_value = 1.
-macroscopic.sigma_npy_file  = microstrip_x_pec_slotgnd_ground_slotted.npy
+
+# SLOTS ON/OFF: keep exactly one of these two lines uncommented
+macroscopic.sigma_npy_file  = microstrip_x_pec_slotgnd_ground_slotted.npy   # slots on
+#macroscopic.sigma_npy_file  = microstrip_x_pec_slotgnd_ground_solid.npy    # slots off (solid ground)
+
 macroscopic.npy_k_index     = 100
 macroscopic.sigma_npy_file2 = microstrip_x_pec_slotgnd_strip.npy
 macroscopic.npy_k_index2    = 102

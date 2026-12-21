@@ -26,7 +26,8 @@ inputs_microstrip_x_pec_slotgnd
     strip and ground are zero-thickness PEC sheets read from numpy PEC masks
     (algo.use_PEC_mask). dx = dz = 50 nm, dy = 250 nm. 50-ohm resistor
     (not matched; Z0 ~ 6.5 ohm solid, ~15 ohm slotted).
-    Solid-ground comparison:
+    Slots on/off: uncomment one of the two macroscopic.sigma_npy_file lines in
+    the "SLOTS ON/OFF" block (slotted or solid ground mask), or on the command line:
       main3d.ex inputs_microstrip_x_pec_slotgnd macroscopic.sigma_npy_file=microstrip_x_pec_slotgnd_ground_solid.npy
 
 inputs_microstrip_x_thick_slotgnd
@@ -35,7 +36,8 @@ inputs_microstrip_x_thick_slotgnd
     1e10 S/m). The slot pattern is in macroscopic.sigma_function (evaluated once
     at startup), so no numpy files are needed. 50-ohm resistor (not matched;
     Z0 ~ 6.4 ohm solid, ~14 ohm slotted).
-    Solid-ground comparison:
+    Slots on/off: my_constants.slots_on = 1 / 0 in the inputs file, or on the
+    command line:
       main3d.ex inputs_microstrip_x_thick_slotgnd my_constants.slots_on=0
 
 Mask generator and masks (for inputs_microstrip_x_pec_slotgnd)

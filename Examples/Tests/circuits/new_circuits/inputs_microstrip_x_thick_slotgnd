@@ -7,8 +7,8 @@
 # The conductors are a very high conductivity (sigma_metal = 1e10 S/m, skin depth
 # ~13 nm at 1.5 THz < dz) set by macroscopic.sigma_function, including the slot
 # pattern; the parser evaluates it once at startup, so no numpy files are needed.
-# Compare slotted and solid ground with the same inputs file:
-#   main3d.ex inputs_microstrip_x_thick_slotgnd
+# Slots on/off: my_constants.slots_on = 1 / 0 (structure section below), or
+# override it on the command line:
 #   main3d.ex inputs_microstrip_x_thick_slotgnd my_constants.slots_on=0
 #
 # Driven from the low-x end of the line (soft source), 50-ohm lumped resistor at
