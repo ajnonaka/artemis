@@ -1,0 +1,72 @@
+Microstrip transmission-line tests (artemis macroscopic Maxwell solver)
+=======================================================================
+
+All lines run along x on a finite ground plane, on SiO2 (eps_r = 3.9), with
+CPML on all six faces, a soft (current) source on Ez at the low-x end of the
+strip, and a lumped resistor at the high-x end only (the low-x end is otherwise
+open). Each inputs file has a detailed header with the geometry, the
+expected line impedance Z0, run cost, and how to post-process the reduced
+diagnostics (voltage probes V_* and current loops Iloop_*).
+
+Inputs files
+------------
+inputs_microstrip_x_thinfilm
+    Thin-film line: ground plane, SiO2 and strip each 100 nm thick, metal =
+    very high conductivity (sigma = 1e10 S/m). dx = dy = 250 nm, dz = 50 nm.
+    Z0 ~ 6.5 ohm; matched resistor (R_load = 6.5 ohm).
+
+inputs_microstrip_x_pec_50ohm
+    50-ohm version: 1.25 um SiO2, strip and ground are zero-thickness PEC
+    sheets (Ex = Ey = 0 hard excitations). dx = dy = dz = 250 nm. 50-ohm
+    resistor.
+
+inputs_microstrip_x_pec_slotgnd
+    Slotted ground plane under the strip: slots 100 nm wide (x) on a 300 nm
+    pitch, 3 um long (y), with 1.1 um unpatterned at each line end. 100 nm SiO2;
+    strip and ground are zero-thickness PEC sheets read from numpy PEC masks
+    (algo.use_PEC_mask). dx = dz = 50 nm, dy = 250 nm. 50-ohm resistor
+    (not matched; Z0 ~ 6.5 ohm solid, ~15 ohm slotted).
+    Solid-ground comparison:
+      main3d.ex inputs_microstrip_x_pec_slotgnd macroscopic.sigma_npy_file=microstrip_x_pec_slotgnd_ground_solid.npy
+
+inputs_microstrip_x_thick_slotgnd
+    Same line, slots, source, termination and grid as the PEC-mask version, but
+    with finite-thickness conductors (ground 100 nm, strip 500 nm, sigma =
+    1e10 S/m). The slot pattern is in macroscopic.sigma_function (evaluated once
+    at startup), so no numpy files are needed. 50-ohm resistor (not matched;
+    Z0 ~ 6.4 ohm solid, ~14 ohm slotted).
+    Solid-ground comparison:
+      main3d.ex inputs_microstrip_x_thick_slotgnd my_constants.slots_on=0
+
+Mask generator and masks (for inputs_microstrip_x_pec_slotgnd)
+--------------------------------------------------------------
+make_microstrip_x_pec_slotgnd_masks.py
+    Reads the dimensions from the inputs file and writes the three masks below
+    (float64, shape (n_cellx, n_celly, 1), 1 = metal). Checks that all metal
+    edges lie on grid nodes and prints the npy_k_index values to use.
+    Rerun it whenever the geometry or grid changes; --set NAME=VALUE overrides
+    constants (e.g. for shrunk test runs), --outdir picks the output directory.
+      python make_microstrip_x_pec_slotgnd_masks.py inputs_microstrip_x_pec_slotgnd
+
+microstrip_x_pec_slotgnd_ground_slotted.npy   ground plane with slots (default)
+microstrip_x_pec_slotgnd_ground_solid.npy     ground plane without slots
+microstrip_x_pec_slotgnd_strip.npy            signal line
+    Keep these in the run directory (the inputs file uses relative paths).
+
+Visualization scripts
+---------------------
+Both read AMReX plotfiles directly with numpy (no yt) and write one PNG per
+plotfile. They read the geometry (including t_strip / t_gnd) from the run's
+warpx_used_inputs. Keep them in the same directory: the vectors script imports
+the plotfile reader from the frames script.
+
+plot_microstrip_x_frames.py
+    Field snapshots: top view (x-y, mid-substrate), side view (x-z at y = 0),
+    and the line voltage V(x).
+
+plot_microstrip_x_vectors.py
+    E-field and B-field vector plots on a chosen plane (default: y-z cross
+    section).
+
+Run either script with --help for its options (field, slice position, limits,
+frame stride, output directory).

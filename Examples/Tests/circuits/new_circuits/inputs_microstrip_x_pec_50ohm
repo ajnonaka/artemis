@@ -1,13 +1,14 @@
 ################################################################################
 # 50-ohm microstrip along x on a finite ground plane, both conductors modeled as
-# zero-thickness PEC sheets, terminated at both ends with 50-ohm lumped resistors
-# and driven by a soft (current) source at the center of the line.
+# zero-thickness PEC sheets, driven by a soft (current) source at the low-x end of
+# the line and terminated at the high-x end with a 50-ohm lumped resistor.
 # Same layout as inputs_microstrip_x_thinfilm, but with a 1.25 um SiO2 layer
 # (instead of 100 nm), PEC sheets instead of conductive metal, and a uniform
 # dx = dy = dz = 250 nm grid.
 #
-# Purpose: check that the wave launched from the center is absorbed by the end
-# resistors (compare with algo.use_lumped_resistor=0 for open ends).
+# Purpose: check that the wave launched at the low-x end is absorbed by the
+# resistor at the high-x end (compare with algo.use_lumped_resistor=0 for an
+# open end).
 #
 # Geometry (dx = dy = dz = 250 nm; every sheet and dielectric face on a node):
 #   z = 0 is the ground plane = bottom of the substrate.
@@ -39,22 +40,25 @@
 # Z0 is converged to < 0.5% with 10 um buffers; the CPML (kappa_max > 1) absorbs
 # what near field reaches it.
 #
-# Lumped resistor sheet (z-edges, ground -> strip, full strip width in y) at each
-# strip end x = +/- L_line/2; soft source sheet the same way at x = 0.
+# Lumped resistor sheet (z-edges, ground -> strip, full strip width in y) at the
+# high-x strip end x = +L_line/2; soft source sheet the same way at the low-x end
+# x = -L_line/2 (that end is otherwise open).
 #
 # Expected results:
-#   matched (R_load = Z0): V_src/I_src = Z0/2, V/I at x = +/- L_line/4 = +/- Z0,
+#   matched (R_load = Z0): V_src/I_src = Z0 (the source sees one line),
+#                          V/I = +Z0 at x = -L_line/4, 0, +L_line/4,
 #                          a single pulse passes each probe once
-#   open ends (algo.use_lumped_resistor=0): echoes at the source every
-#                          2*(L_line/2)/v = 1.16 ps
+#   open end (algo.use_lumped_resistor=0): echoes at the source every
+#                          2*L_line/v = 2.33 ps
 #
 # Source modes (src_mode):
 #   0 = CW sine at f_src with a raised-cosine ramp over n_ramp periods.
 #       NOTE: at 5 GHz one period is 4.6e5 time steps (dt = 4.33e-16 s) and the
 #       200 um line is ~1/1500 of a guided wavelength (a lumped element).
 #   1 = Gaussian monocycle pulse (1/e half-width tau, centered at t0). Reaches
-#       x = +/- L_line/4 at ~t0 + 0.29 ps, the loads at ~t0 + 0.58 ps; an echo
-#       returns to the source at ~t0 + 1.16 ps (then every 1.16 ps).
+#       x = -L_line/4 at ~t0 + 0.29 ps, x = 0 at ~t0 + 0.58 ps, x = +L_line/4 at
+#       ~t0 + 0.87 ps and the load at ~t0 + 1.16 ps; a reflection would return to
+#       the source at ~t0 + 2.33 ps.
 #
 # Cost: 880 x 120 x 86 = 9.1M cells (~5 GB at ~500 B/cell); the 10 ps pulse run
 # is ~23k steps.
@@ -91,7 +95,7 @@ amr.max_level = 0
 boundary.field_lo = pml pml pml
 boundary.field_hi = pml pml pml
 
-# Convolutional PML (CFS-CPML, Roden & Gedney); see inputs_microstrip_y_50ohm.
+# Convolutional PML (CFS-CPML, Roden & Gedney) (kappa_max > 1, frequency shift alpha_max).
 #   kappa_max > 1 : also absorbs the evanescent near field that reaches the PML
 #   alpha_max     : complex-frequency shift, as a rate [1/s] (= alpha_SI/eps0);
 #                   keep 2*pi*f_alpha well below the band of interest
@@ -115,8 +119,8 @@ algo.em_solver_medium = macroscopic
 # lumped resistors
 algo.macroscopic_sigma_method = backwardeuler
 
-# lumped resistors at the two strip ends
-algo.use_lumped_resistor = 1   # set to 0 for the open-ended comparison run
+# lumped resistor at the high-x strip end
+algo.use_lumped_resistor = 1   # set to 0 for an open-ended comparison run
 
 ###############
 # materials (cell-centered; a cell is inside a block when its center is)
@@ -132,13 +136,13 @@ macroscopic.epsilon_function(x,y,z) = "eps_0
 macroscopic.mu_function(x,y,z) = "mu_0"
 
 ###############
-# lumped resistors (value is ohms PER EDGE)
-# Each termination is a sheet of z-edges at x = +/- L_line/2: n_strip_y columns
-# in parallel (y nodes across the strip width), each column has n_sub_z edges in
+# lumped resistor (value is ohms PER EDGE), high-x end only
+# The termination is a sheet of z-edges at x = +L_line/2: n_strip_y columns in
+# parallel (y nodes across the strip width), each column has n_sub_z edges in
 # series (ground to strip), so R_total = R_edge * n_sub_z / n_strip_y.
 ###############
 macroscopic.lumped_resistor_z_function(x,y,z) = "R_edge
-* ( (x > -L_line/2. - ddx) * (x < -L_line/2. + ddx) + (x > L_line/2. - ddx) * (x < L_line/2. + ddx) )
+* (x > L_line/2. - ddx) * (x < L_line/2. + ddx)
 * (y > -w_strip/2. - ddy) * (y < w_strip/2. + ddy)
 * (z > 0.) * (z < h_sub)"
 
@@ -192,7 +196,7 @@ my_constants.W_gnd = 10.e-6      # ground plane width (y)
 ###############
 # terminations
 ###############
-my_constants.R_load = 50.
+my_constants.R_load = 50.        # high-x end only
 
 ###############
 # source
@@ -209,8 +213,8 @@ my_constants.n_periods = 10.      # run length in periods (CW mode)
 # monocycle s(t) = sqrt(2e) * u * exp(-u^2), u = (t-t0)/tau, peak |s| = 1, no DC content.
 # Spectrum ~ f*exp(-(pi*f*tau)^2): peak at 1/(sqrt(2)*pi*tau) = 1.5 THz (~110 cells
 # per guided wavelength; dispersion of this line starts at ~Z0/(2 mu0 h) = 16 THz).
-# tau = 0.15 ps keeps the pulse (~ +/- 2 tau) shorter than the 1.16 ps
-# center->end->center round trip, so echoes at the source are separated in time.
+# tau = 0.15 ps keeps the pulse (~ +/- 2 tau) much shorter than the 2.33 ps
+# source->load->source round trip, so echoes at the source are separated in time.
 my_constants.tau = 0.15e-12       # Gaussian 1/e half-width
 my_constants.t0 = 4.*tau          # pulse center
 my_constants.t_stop_pulse = 10.e-12
@@ -241,7 +245,7 @@ my_constants.dt_est = cfl / (clight * sqrt(1./dx**2 + 1./dy**2 + 1./dz**2))
 my_constants.n_strip_y = w_strip/dy + 1.
 my_constants.n_sub_z = h_sub/dz
 
-# per-edge resistance so that each termination totals R_load
+# per-edge resistance so that the termination totals R_load
 my_constants.R_edge = R_load * n_strip_y / n_sub_z
 
 # soft source: E += A each step is equivalent to J = -eps*A/dt.
@@ -255,7 +259,8 @@ my_constants.T_ramp = n_ramp / f_src
 #  - PEC sheets (flag 1 = hard, value 0): the Ex and Ey edges lying in the strip sheet
 #    (z = h_sub, |x| <= L_line/2, |y| <= w_strip/2) and in the ground sheet
 #    (z = 0, |x| <= L_gnd/2, |y| <= W_gnd/2), edges on the sheet boundary included
-#  - Ez soft source sheet at x = 0 across the strip width, ground -> strip, flag 2
+#  - Ez soft source sheet at x = -L_line/2 (low-x end of the strip) across the
+#    strip width, ground -> strip, flag 2
 ###############
 
 warpx.E_excitation_on_grid_style = parse_E_excitation_grid_function
@@ -264,7 +269,7 @@ warpx.Ex_excitation_flag_function(x,y,z) = "(z > h_sub - ddz) * (z < h_sub + ddz
 + (z > -ddz) * (z < ddz) * (x > -L_gnd/2. - ddx) * (x < L_gnd/2. + ddx) * (y > -W_gnd/2. - ddy) * (y < W_gnd/2. + ddy)"
 warpx.Ey_excitation_flag_function(x,y,z) = "(z > h_sub - ddz) * (z < h_sub + ddz) * (x > -L_line/2. - ddx) * (x < L_line/2. + ddx) * (y > -w_strip/2. - ddy) * (y < w_strip/2. + ddy)
 + (z > -ddz) * (z < ddz) * (x > -L_gnd/2. - ddx) * (x < L_gnd/2. + ddx) * (y > -W_gnd/2. - ddy) * (y < W_gnd/2. + ddy)"
-warpx.Ez_excitation_flag_function(x,y,z) = "2. * (x > -ddx) * (x < ddx) * (y > -w_strip/2. - ddy) * (y < w_strip/2. + ddy) * (z > 0.) * (z < h_sub)"
+warpx.Ez_excitation_flag_function(x,y,z) = "2. * (x > -L_line/2. - ddx) * (x < -L_line/2. + ddx) * (y > -w_strip/2. - ddy) * (y < w_strip/2. + ddy) * (z > 0.) * (z < h_sub)"
 
 warpx.Ex_excitation_grid_function(x,y,z,t) = "0."
 warpx.Ey_excitation_grid_function(x,y,z,t) = "0."
@@ -295,16 +300,17 @@ plt.diag_hi =  Lx/2.  Ly/2. h_sub+2.e-6
 #  V_*     : Ez integrated over the column y = 0, 0 < z < h_sub (voltage probes)
 #  Iloop_* : B integrated on a loop around the strip in a y-z plane (current probes)
 ###############
-warpx.reduced_diags_names = V_src V_p V_m V_load_p V_load_m Iloop_p_top Iloop_p_bottom Iloop_p_ylo Iloop_p_yhi Iloop_m_top Iloop_m_bottom Iloop_m_ylo Iloop_m_yhi
+warpx.reduced_diags_names = V_src V_m V_mid V_p V_load Iloop_p_top Iloop_p_bottom Iloop_p_ylo Iloop_p_yhi Iloop_m_top Iloop_m_bottom Iloop_m_ylo Iloop_m_yhi
 
-# voltage probe positions (x nodes)
+# voltage probe positions (x nodes): V_src at the source (x = -L_line/2), V_m at
+# x = -L_line/4, V_mid at x = 0, V_p at x = +L_line/4, V_load at the resistor (x = +L_line/2)
 my_constants.x_q = L_line/4.
 
 V_src.type = RawEFieldReduction
 V_src.reduction_type = integral
 V_src.integration_type = volume
 V_src.intervals = 5
-V_src.reduced_function(x,y,z) = "(x > -ddx) * (x < ddx) * (y > -ddy) * (y < ddy) * (z > 0.) * (z < h_sub)"
+V_src.reduced_function(x,y,z) = "(x > -L_line/2. - ddx) * (x < -L_line/2. + ddx) * (y > -ddy) * (y < ddy) * (z > 0.) * (z < h_sub)"
 
 V_p.type = RawEFieldReduction
 V_p.reduction_type = integral
@@ -318,17 +324,17 @@ V_m.integration_type = volume
 V_m.intervals = 5
 V_m.reduced_function(x,y,z) = "(x > -x_q - ddx) * (x < -x_q + ddx) * (y > -ddy) * (y < ddy) * (z > 0.) * (z < h_sub)"
 
-V_load_p.type = RawEFieldReduction
-V_load_p.reduction_type = integral
-V_load_p.integration_type = volume
-V_load_p.intervals = 5
-V_load_p.reduced_function(x,y,z) = "(x > L_line/2. - ddx) * (x < L_line/2. + ddx) * (y > -ddy) * (y < ddy) * (z > 0.) * (z < h_sub)"
+V_load.type = RawEFieldReduction
+V_load.reduction_type = integral
+V_load.integration_type = volume
+V_load.intervals = 5
+V_load.reduced_function(x,y,z) = "(x > L_line/2. - ddx) * (x < L_line/2. + ddx) * (y > -ddy) * (y < ddy) * (z > 0.) * (z < h_sub)"
 
-V_load_m.type = RawEFieldReduction
-V_load_m.reduction_type = integral
-V_load_m.integration_type = volume
-V_load_m.intervals = 5
-V_load_m.reduced_function(x,y,z) = "(x > -L_line/2. - ddx) * (x < -L_line/2. + ddx) * (y > -ddy) * (y < ddy) * (z > 0.) * (z < h_sub)"
+V_mid.type = RawEFieldReduction
+V_mid.reduction_type = integral
+V_mid.integration_type = volume
+V_mid.intervals = 5
+V_mid.reduced_function(x,y,z) = "(x > -ddx) * (x < ddx) * (y > -ddy) * (y < ddy) * (z > 0.) * (z < h_sub)"
 
 # current loops: in the x-cell just past the voltage probes (cell center x_q + dx/2),
 # on cell centers around the strip sheet:

@@ -1,0 +1,433 @@
+################################################################################
+# Microstrip along x with a SLOTTED ground plane under the signal line,
+# FINITE-THICKNESS conductors (t_gnd = 100 nm, t_strip = 500 nm).
+# Companion with zero-thickness PEC-mask conductors: inputs_microstrip_x_pec_slotgnd
+# (same line, slots, source, termination and grid).
+#
+# The conductors are a very high conductivity (sigma_metal = 1e10 S/m, skin depth
+# ~13 nm at 1.5 THz < dz) set by macroscopic.sigma_function, including the slot
+# pattern; the parser evaluates it once at startup, so no numpy files are needed.
+# Compare slotted and solid ground with the same inputs file:
+#   main3d.ex inputs_microstrip_x_thick_slotgnd
+#   main3d.ex inputs_microstrip_x_thick_slotgnd my_constants.slots_on=0
+#
+# Driven from the low-x end of the line (soft source), 50-ohm lumped resistor at
+# the high-x end only; the low-x end is otherwise open.
+#
+# Geometry (dx = dz = 50 nm, dy = 250 nm; every metal face on a node):
+#   z = 0 is the top of the ground plane = bottom of the substrate.
+#   - ground plane : metal -t_gnd <= z <= 0 (t_gnd = 100 nm, 2 cells),
+#                    |x| <= L_gnd/2 = 100 um, |y| <= W_gnd/2 = 5 um
+#   - slots        : etched through the ground plane (vacuum), w_slot = 100 nm wide
+#                    (x) on a pitch_slot = 300 nm pitch (200 nm metal bars),
+#                    W_slot_y = 3 um long (|y| <= 1.5 um, centered under the strip);
+#                    3.5 um solid rails remain along both ground-plane edges.
+#                    Symmetric about x = 0 (a bar is centered on x = 0); slots fill
+#                    |x| <= 98.9 um, leaving 1.1 um unpatterned at each end. 660 slots.
+#   - substrate    : SiO2 (eps_r = 3.9) above the ground plane footprint,
+#                    0 <= z <= h_sub = 100 nm (2 cells); not inside the slots
+#   - signal line  : metal h_sub <= z <= h_sub + t_strip (t_strip = 500 nm,
+#                    10 cells), |x| <= L_line/2 = 100 um, |y| <= w_strip/2 = 1.25 um
+#   - source       : Ez soft-source sheet at x = -L_line/2 (low-x end of the strip)
+#   - termination  : R_load at x = +L_line/2 only
+#   - vacuum everywhere else; PML on all six faces; 10 um buffers in x and y,
+#     5 um in z
+#
+# Line impedance (2D quasi-static solve of this cross-section on this grid,
+# conductors treated as perfect):
+#   solid ground  : Z0 = 6.4 ohm, v = 1.58e8 m/s
+#   slotted ground: return current in the rails (more L), field partly ending in
+#                   the slots (less C). Measured (shrunk 3D run: 20 um line,
+#                   1.5 um / 0.75 um buffers in y / z, V/I at x = -L_line/4 and 0):
+#                   Z0 ~ 14 ohm (13.0-14.5 ohm at 4-6 THz, rising slowly with f),
+#                   v ~ 8.7e7 m/s.
+#   A matched termination needs R_load = Z0: ~6.4 ohm (solid), ~14 ohm (slotted).
+#   With R_load = 50 ohm the high-x end reflects Gamma = (50 - Z0)/(50 + Z0):
+#   0.77 (solid), ~0.56 (slotted).
+#
+# Expected pulse timing (src_mode = 1, tau = 0.15 ps, t0 = 0.6 ps):
+#   solid  : 1.26 ps source -> load, reflection back at the source at ~t0 + 2.5 ps
+#   slotted: ~2.3 ps source -> load
+#
+# Cost: 4400 x 120 x 214 = 113M cells (~57 GB at ~500 B/cell); dt = 1.05e-16 s,
+# so the 10 ps pulse run is ~95k steps. sigma is set once at startup; only the
+# Ez soft-source flag is evaluated by the parser every step.
+#
+# Post-processing of reduced diagnostics (diags/reducedfiles/*.txt,
+# columns: [0] step, [1] time, [2] x-comp, [3] y-comp, [4] z-comp integrals).
+# The "integrals" are volume integrals (sum * dx*dy*dz), so:
+#   V    = -Ez_integral / (dx*dy)                (V_strip - V_ground)
+#   I_x  = ( By(bottom) - By(top) ) / (dx*dz*mu_0)
+#        + ( Bz(yhi) - Bz(ylo) ) / (dx*dy*mu_0)
+#          (By from Iloop_*_top/bottom column [3], Bz from Iloop_*_ylo/yhi
+#           column [4]; I_x > 0 means current flowing in +x)
+#   Z0 = V/I_x at V_q1/Iloop_q1 (x = -L_line/4), V_mid/Iloop_mid (x = 0),
+#        V_q3/Iloop_q3 (x = +L_line/4) while only the forward pulse is there
+#   I_src (upward through the source sheet) = I_src_amp * (waveform), by construction
+#   I_load = V_load / R_load
+################################################################################
+
+#################################
+####### GENERAL PARAMETERS ######
+#################################
+stop_time = (1-src_mode)*n_periods/f_src+src_mode*t_stop_pulse
+#max_step = 95000
+
+amr.n_cell = n_cellx n_celly n_cellz
+amr.max_grid_size = max_grid_size
+amr.blocking_factor = blocking_factor
+amr.refine_grid_layout = 1  # if n_MPI > n_grids, the grids will be successively divided in half until n_MPI <= n_grids
+
+geometry.dims = 3
+geometry.prob_lo = -Lx/2. -Ly/2. z_lo
+geometry.prob_hi =  Lx/2.  Ly/2. z_hi
+
+amr.max_level = 0
+
+boundary.field_lo = pml pml pml
+boundary.field_hi = pml pml pml
+
+# Convolutional PML (CFS-CPML, Roden & Gedney) (kappa_max > 1, frequency shift alpha_max).
+#   kappa_max > 1 : also absorbs the evanescent near field that reaches the PML
+#   alpha_max     : complex-frequency shift, as a rate [1/s] (= alpha_SI/eps0);
+#                   keep 2*pi*f_alpha well below the band of interest
+# To compare against the default split-field PML: warpx.pml_type = split
+warpx.pml_type = convolutional
+warpx.cpml_kappa_max = 5.
+warpx.cpml_alpha_max = 2.*pi*f_alpha
+warpx.pml_ncell = 10
+
+#################################
+############ NUMERICS ###########
+#################################
+warpx.verbose = 1
+
+warpx.cfl = cfl
+
+# vacuum or macroscopic
+algo.em_solver_medium = macroscopic
+
+# implicit treatment of the large metal conductivity (stable for any sigma*dt/eps)
+algo.macroscopic_sigma_method = backwardeuler
+
+# lumped resistor at the high-x strip end
+algo.use_lumped_resistor = 1   # set to 0 for an open-ended comparison run
+
+###############
+# materials (cell-centered; a cell is inside a block when its center is)
+# 1. vacuum everywhere
+# 2. ground plane: metal, -t_gnd < z < 0, minus the slots (if slots_on = 1)
+# 3. SiO2 substrate: 0 < z < h_sub, same footprint as the ground plane
+# 4. signal line: metal, h_sub < z < h_sub + t_strip
+#
+# Slots: slot m is centered at xc = (m + 1/2)*pitch_slot (a bar is centered on
+# x = 0). For a cell center x, xc = (floor(x/pitch_slot) + 0.5)*pitch_slot is the
+# slot center in its pitch cell; the cell is in a slot when |x - xc| < w_slot/2,
+# |y| < W_slot_y/2 and the whole slot fits in |x| <= L_line/2 - x_slot_margin.
+###############
+
+macroscopic.sigma_function(x,y,z) = "sigma_0
++ (sigma_metal - sigma_0) * (x > -L_gnd/2.) * (x < L_gnd/2.) * (y > -W_gnd/2.) * (y < W_gnd/2.) * (z > -t_gnd) * (z < 0.)
+  * (1. - slots_on * (abs(y) < W_slot_y/2.)
+               * (abs(x - (floor(x/pitch_slot) + 0.5)*pitch_slot) < w_slot/2.)
+               * (abs((floor(x/pitch_slot) + 0.5)*pitch_slot) + w_slot/2. < L_line/2. - x_slot_margin + 0.5*dx))
++ (sigma_metal - sigma_0) * (x > -L_line/2.) * (x < L_line/2.) * (y > -w_strip/2.) * (y < w_strip/2.) * (z > h_sub) * (z < h_sub + t_strip)"
+
+macroscopic.epsilon_function(x,y,z) = "eps_0
++ eps_0 * (eps_r_sub - 1.) * (x > -L_gnd/2.) * (x < L_gnd/2.) * (y > -W_gnd/2.) * (y < W_gnd/2.) * (z > 0.) * (z < h_sub)"
+
+macroscopic.mu_function(x,y,z) = "mu_0"
+
+###############
+# lumped resistor (value is ohms PER EDGE), high-x end only
+# The termination is a sheet of z-edges at x = +L_line/2: n_strip_y columns in
+# parallel (y nodes across the strip width), each column has n_sub_z edges in
+# series (ground to strip), so R_total = R_edge * n_sub_z / n_strip_y.
+###############
+macroscopic.lumped_resistor_z_function(x,y,z) = "R_edge
+* (x > L_line/2. - ddx) * (x < L_line/2. + ddx)
+* (y > -w_strip/2. - ddy) * (y < w_strip/2. + ddy)
+* (z > 0.) * (z < h_sub)"
+
+#################################
+############ FIELDS #############
+#################################
+
+###############
+# domain size
+# n_cellx/y/z must equal Lx/dx, Ly/dy, Lz/dz for the target dx = dz = 50 nm,
+# dy = 250 nm: update them if you change any length or buffer below.
+###############
+my_constants.n_cellx = 4400      # Lx = 220 um
+my_constants.n_celly = 120       # Ly = 30 um
+my_constants.n_cellz = 214       # Lz = 10.7 um
+my_constants.max_grid_size = 880
+my_constants.blocking_factor = 2
+
+my_constants.buf_x = 10.e-6      # line/ground end -> PML
+my_constants.buf_y = 10.e-6      # ground-plane edge -> PML
+my_constants.buf_z = 5.e-6       # strip top -> PML and ground bottom -> PML
+my_constants.pad_z = 0.          # extra vacuum on top, only to make n_cellz even (blocking_factor = 2)
+
+my_constants.Lx = L_line + 2.*buf_x
+my_constants.Ly = W_gnd + 2.*buf_y
+my_constants.z_lo = -t_gnd - buf_z
+my_constants.z_hi = h_sub + t_strip + buf_z + pad_z
+my_constants.Lz = z_hi - z_lo
+
+my_constants.cfl = 0.9
+
+###############
+# material properties
+###############
+my_constants.sigma_0 = 0.0
+my_constants.sigma_metal = 1.e10   # "superconductor-like" metal (strip and ground)
+
+my_constants.eps_0 = 8.8541878128e-12
+my_constants.eps_r_sub = 3.9    # SiO2
+
+my_constants.mu_0 = 1.25663706212e-06
+
+my_constants.clight = 299792458.
+
+###############
+# structure
+###############
+my_constants.L_line = 200.e-6    # signal line length (x)
+my_constants.w_strip = 2.5e-6    # signal line width (y); keep w_strip/dy even
+my_constants.h_sub = 100.e-9     # SiO2 thickness (z), 2 cells
+my_constants.t_strip = 500.e-9   # signal line thickness (z), 10 cells
+my_constants.t_gnd = 100.e-9     # ground plane thickness (z), 2 cells
+my_constants.L_gnd = 200.e-6     # ground plane length (x)
+my_constants.W_gnd = 10.e-6      # ground plane width (y)
+
+# ground-plane slots
+my_constants.slots_on = 1             # 1 = slotted ground, 0 = solid ground
+my_constants.w_slot = 100.e-9         # slot width (x)
+my_constants.pitch_slot = 300.e-9     # slot pitch (x)
+my_constants.W_slot_y = 3.e-6         # slot length (y), centered under the strip
+my_constants.x_slot_margin = 1.e-6    # unpatterned length at each line end
+
+###############
+# termination
+###############
+my_constants.R_load = 50.        # high-x end only; a match needs R_load = Z0 (see header)
+
+###############
+# source
+###############
+my_constants.src_mode = 1         # 0 = CW, 1 = Gaussian monocycle pulse
+my_constants.I_src_amp = 1.e-3    # peak source current [A] (linear problem; scale is arbitrary)
+
+# CW parameters
+my_constants.f_src = 5.e9
+my_constants.n_ramp = 3.          # raised-cosine ramp length in periods
+my_constants.n_periods = 10.      # run length in periods (CW mode)
+
+# pulse parameters
+# monocycle s(t) = sqrt(2e) * u * exp(-u^2), u = (t-t0)/tau, peak |s| = 1, no DC content.
+# Spectrum ~ f*exp(-(pi*f*tau)^2): peak at 1/(sqrt(2)*pi*tau) = 1.5 THz (guided
+# wavelength >= 20 um >> slot pitch, so the slotted ground acts as an effective
+# medium). tau = 0.15 ps keeps the pulse (~ +/- 2 tau) shorter than the
+# source -> load -> source round trip (>= 2.5 ps).
+my_constants.tau = 0.15e-12       # Gaussian 1/e half-width
+my_constants.t0 = 4.*tau          # pulse center
+my_constants.t_stop_pulse = 10.e-12
+
+###############
+# derived quantities and fundamental constants - don't touch these
+###############
+
+my_constants.pi = 3.14159265358979
+
+# CPML frequency shift corner (see warpx.cpml_alpha_max); well below 5 GHz
+my_constants.f_alpha = 0.5e9
+
+# grid spacing
+my_constants.dx = Lx / n_cellx
+my_constants.dy = Ly / n_celly
+my_constants.dz = Lz / n_cellz
+
+my_constants.ddx = dx/1.e6
+my_constants.ddy = dy/1.e6
+my_constants.ddz = dz/1.e6
+
+# time step (same formula as the Yee solver uses)
+my_constants.dt_est = cfl / (clight * sqrt(1./dx**2 + 1./dy**2 + 1./dz**2))
+
+# number of z-edge columns across the strip (y nodes from -w/2 to w/2 inclusive)
+# and number of z-edges between the ground plane and the strip
+my_constants.n_strip_y = w_strip/dy + 1.
+my_constants.n_sub_z = h_sub/dz
+
+# per-edge resistance so that the termination totals R_load
+my_constants.R_edge = R_load * n_strip_y / n_sub_z
+
+# soft source: E += A each step is equivalent to J = -eps*A/dt.
+# Choose A so the total current flowing UP (ground -> strip) through the sheet is I_src_amp.
+my_constants.A_src = -I_src_amp * dt_est / (eps_0 * eps_r_sub * n_strip_y * dx * dy)
+
+my_constants.T_ramp = n_ramp / f_src
+
+###############
+# excitation
+#  - Ez soft source sheet at x = -L_line/2 (low-x end of the strip) across the
+#    strip width, ground -> strip, flag 2
+#    (the conductors are set above, not excitations)
+###############
+
+warpx.E_excitation_on_grid_style = parse_E_excitation_grid_function
+
+warpx.Ex_excitation_flag_function(x,y,z) = "0."
+warpx.Ey_excitation_flag_function(x,y,z) = "0."
+warpx.Ez_excitation_flag_function(x,y,z) = "2. * (x > -L_line/2. - ddx) * (x < -L_line/2. + ddx) * (y > -w_strip/2. - ddy) * (y < w_strip/2. + ddy) * (z > 0.) * (z < h_sub)"
+
+warpx.Ex_excitation_grid_function(x,y,z,t) = "0."
+warpx.Ey_excitation_grid_function(x,y,z,t) = "0."
+warpx.Ez_excitation_grid_function(x,y,z,t) = "A_src * (
+  (1.-src_mode) * sin(2.*pi*f_src*t) * if(t < T_ramp, 0.5*(1.-cos(pi*t/T_ramp)), 1.)
++ src_mode * sqrt(2.*exp(1.)) * ((t-t0)/tau) * exp(-((t-t0)/tau)**2) )"
+
+###############
+# diagnostics
+###############
+
+diagnostics.diags_names = plt
+
+###############
+# plotfiles, restricted to 0.5 um around the structure in z and 1 um beyond the
+# ground plane in y (full x): 4400 x 48 x 34 cells x 7 fields ~ 400 MB each
+# (a full-domain plotfile would be ~6.3 GB)
+plt.intervals = 2000
+plt.file_min_digits = 7
+plt.fields_to_plot = Ex Ey Ez Bx By Bz sigma
+plt.diag_type = Full
+plt.diag_lo = -Lx/2. -W_gnd/2.-1.e-6 -t_gnd-0.5e-6
+plt.diag_hi =  Lx/2.  W_gnd/2.+1.e-6 h_sub+t_strip+0.5e-6
+
+###############
+# reduced diags
+#  V_*     : Ez integrated over the column y = 0, 0 < z < h_sub (voltage probes)
+#  Iloop_* : B integrated on a loop around the strip in a y-z plane (current probes)
+###############
+warpx.reduced_diags_names = V_src V_q1 V_mid V_q3 V_load Iloop_q1_top Iloop_q1_bottom Iloop_q1_ylo Iloop_q1_yhi Iloop_mid_top Iloop_mid_bottom Iloop_mid_ylo Iloop_mid_yhi Iloop_q3_top Iloop_q3_bottom Iloop_q3_ylo Iloop_q3_yhi
+
+# probe positions (x nodes): source end, quarter, middle, three-quarter, load end
+my_constants.x_q1 = -L_line/4.
+my_constants.x_mid = 0.
+my_constants.x_q3 = L_line/4.
+
+V_src.type = RawEFieldReduction
+V_src.reduction_type = integral
+V_src.integration_type = volume
+V_src.intervals = 5
+V_src.reduced_function(x,y,z) = "(x > -L_line/2. - ddx) * (x < -L_line/2. + ddx) * (y > -ddy) * (y < ddy) * (z > 0.) * (z < h_sub)"
+
+V_q1.type = RawEFieldReduction
+V_q1.reduction_type = integral
+V_q1.integration_type = volume
+V_q1.intervals = 5
+V_q1.reduced_function(x,y,z) = "(x > x_q1 - ddx) * (x < x_q1 + ddx) * (y > -ddy) * (y < ddy) * (z > 0.) * (z < h_sub)"
+
+V_mid.type = RawEFieldReduction
+V_mid.reduction_type = integral
+V_mid.integration_type = volume
+V_mid.intervals = 5
+V_mid.reduced_function(x,y,z) = "(x > x_mid - ddx) * (x < x_mid + ddx) * (y > -ddy) * (y < ddy) * (z > 0.) * (z < h_sub)"
+
+V_q3.type = RawEFieldReduction
+V_q3.reduction_type = integral
+V_q3.integration_type = volume
+V_q3.intervals = 5
+V_q3.reduced_function(x,y,z) = "(x > x_q3 - ddx) * (x < x_q3 + ddx) * (y > -ddy) * (y < ddy) * (z > 0.) * (z < h_sub)"
+
+V_load.type = RawEFieldReduction
+V_load.reduction_type = integral
+V_load.integration_type = volume
+V_load.intervals = 5
+V_load.reduced_function(x,y,z) = "(x > L_line/2. - ddx) * (x < L_line/2. + ddx) * (y > -ddy) * (y < ddy) * (z > 0.) * (z < h_sub)"
+
+# current loops: in the x-cell just past each voltage probe (cell center x_* + dx/2),
+# on cell centers around the strip:
+#   top    : 1.5 cells above the top of the strip
+#   bottom : first cell center above the ground plane (z = dz/2), i.e. inside the
+#            substrate, between ground and strip, so only the strip current is enclosed
+#   y sides: 1.5 cells outside the strip edges, spanning bottom -> top
+my_constants.gap = 1.5
+my_constants.xI_q1 = x_q1 + dx/2.
+my_constants.xI_mid = x_mid + dx/2.
+my_constants.xI_q3 = x_q3 + dx/2.
+my_constants.zI_top = h_sub + t_strip + gap*dz
+my_constants.zI_bot = 0.5*dz
+
+Iloop_q1_top.type = RawBFieldReduction
+Iloop_q1_top.reduction_type = integral
+Iloop_q1_top.integration_type = volume
+Iloop_q1_top.intervals = 5
+Iloop_q1_top.reduced_function(x,y,z) = "(x > xI_q1 - ddx) * (x < xI_q1 + ddx) * (y > -w_strip/2. - gap*dy) * (y < w_strip/2. + gap*dy) * (z > zI_top - ddz) * (z < zI_top + ddz)"
+
+Iloop_q1_bottom.type = RawBFieldReduction
+Iloop_q1_bottom.reduction_type = integral
+Iloop_q1_bottom.integration_type = volume
+Iloop_q1_bottom.intervals = 5
+Iloop_q1_bottom.reduced_function(x,y,z) = "(x > xI_q1 - ddx) * (x < xI_q1 + ddx) * (y > -w_strip/2. - gap*dy) * (y < w_strip/2. + gap*dy) * (z > zI_bot - ddz) * (z < zI_bot + ddz)"
+
+Iloop_q1_ylo.type = RawBFieldReduction
+Iloop_q1_ylo.reduction_type = integral
+Iloop_q1_ylo.integration_type = volume
+Iloop_q1_ylo.intervals = 5
+Iloop_q1_ylo.reduced_function(x,y,z) = "(x > xI_q1 - ddx) * (x < xI_q1 + ddx) * (y > -w_strip/2. - gap*dy - ddy) * (y < -w_strip/2. - gap*dy + ddy) * (z > zI_bot) * (z < zI_top)"
+
+Iloop_q1_yhi.type = RawBFieldReduction
+Iloop_q1_yhi.reduction_type = integral
+Iloop_q1_yhi.integration_type = volume
+Iloop_q1_yhi.intervals = 5
+Iloop_q1_yhi.reduced_function(x,y,z) = "(x > xI_q1 - ddx) * (x < xI_q1 + ddx) * (y > w_strip/2. + gap*dy - ddy) * (y < w_strip/2. + gap*dy + ddy) * (z > zI_bot) * (z < zI_top)"
+
+Iloop_mid_top.type = RawBFieldReduction
+Iloop_mid_top.reduction_type = integral
+Iloop_mid_top.integration_type = volume
+Iloop_mid_top.intervals = 5
+Iloop_mid_top.reduced_function(x,y,z) = "(x > xI_mid - ddx) * (x < xI_mid + ddx) * (y > -w_strip/2. - gap*dy) * (y < w_strip/2. + gap*dy) * (z > zI_top - ddz) * (z < zI_top + ddz)"
+
+Iloop_mid_bottom.type = RawBFieldReduction
+Iloop_mid_bottom.reduction_type = integral
+Iloop_mid_bottom.integration_type = volume
+Iloop_mid_bottom.intervals = 5
+Iloop_mid_bottom.reduced_function(x,y,z) = "(x > xI_mid - ddx) * (x < xI_mid + ddx) * (y > -w_strip/2. - gap*dy) * (y < w_strip/2. + gap*dy) * (z > zI_bot - ddz) * (z < zI_bot + ddz)"
+
+Iloop_mid_ylo.type = RawBFieldReduction
+Iloop_mid_ylo.reduction_type = integral
+Iloop_mid_ylo.integration_type = volume
+Iloop_mid_ylo.intervals = 5
+Iloop_mid_ylo.reduced_function(x,y,z) = "(x > xI_mid - ddx) * (x < xI_mid + ddx) * (y > -w_strip/2. - gap*dy - ddy) * (y < -w_strip/2. - gap*dy + ddy) * (z > zI_bot) * (z < zI_top)"
+
+Iloop_mid_yhi.type = RawBFieldReduction
+Iloop_mid_yhi.reduction_type = integral
+Iloop_mid_yhi.integration_type = volume
+Iloop_mid_yhi.intervals = 5
+Iloop_mid_yhi.reduced_function(x,y,z) = "(x > xI_mid - ddx) * (x < xI_mid + ddx) * (y > w_strip/2. + gap*dy - ddy) * (y < w_strip/2. + gap*dy + ddy) * (z > zI_bot) * (z < zI_top)"
+
+Iloop_q3_top.type = RawBFieldReduction
+Iloop_q3_top.reduction_type = integral
+Iloop_q3_top.integration_type = volume
+Iloop_q3_top.intervals = 5
+Iloop_q3_top.reduced_function(x,y,z) = "(x > xI_q3 - ddx) * (x < xI_q3 + ddx) * (y > -w_strip/2. - gap*dy) * (y < w_strip/2. + gap*dy) * (z > zI_top - ddz) * (z < zI_top + ddz)"
+
+Iloop_q3_bottom.type = RawBFieldReduction
+Iloop_q3_bottom.reduction_type = integral
+Iloop_q3_bottom.integration_type = volume
+Iloop_q3_bottom.intervals = 5
+Iloop_q3_bottom.reduced_function(x,y,z) = "(x > xI_q3 - ddx) * (x < xI_q3 + ddx) * (y > -w_strip/2. - gap*dy) * (y < w_strip/2. + gap*dy) * (z > zI_bot - ddz) * (z < zI_bot + ddz)"
+
+Iloop_q3_ylo.type = RawBFieldReduction
+Iloop_q3_ylo.reduction_type = integral
+Iloop_q3_ylo.integration_type = volume
+Iloop_q3_ylo.intervals = 5
+Iloop_q3_ylo.reduced_function(x,y,z) = "(x > xI_q3 - ddx) * (x < xI_q3 + ddx) * (y > -w_strip/2. - gap*dy - ddy) * (y < -w_strip/2. - gap*dy + ddy) * (z > zI_bot) * (z < zI_top)"
+
+Iloop_q3_yhi.type = RawBFieldReduction
+Iloop_q3_yhi.reduction_type = integral
+Iloop_q3_yhi.integration_type = volume
+Iloop_q3_yhi.intervals = 5
+Iloop_q3_yhi.reduced_function(x,y,z) = "(x > xI_q3 - ddx) * (x < xI_q3 + ddx) * (y > w_strip/2. + gap*dy - ddy) * (y < w_strip/2. + gap*dy + ddy) * (z > zI_bot) * (z < zI_top)"
