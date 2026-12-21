@@ -40,6 +40,17 @@ inputs_microstrip_x_thick_slotgnd
     command line:
       main3d.ex inputs_microstrip_x_thick_slotgnd my_constants.slots_on=0
 
+Field probes below the ground plane (all four inputs files)
+    E_{slot,metal}_{0p5um,1um,2um,4um} and B_{...}: point values of Ex Ey Ez /
+    Bx By Bz at y = 0, 0.5 / 1 / 2 / 4 um below the bottom of the ground plane,
+    under the slot nearest the line centre (x = +150 nm, slot_) and under the
+    metal bar next to it (x = 0, metal_). Each is a single-cell
+    Raw(E|B)FieldReduction: point value = columns [2] [3] [4] / (dx*dy*dz),
+    each component at its own Yee location in that cell (see the inputs file).
+    In the solid-ground files (thinfilm, pec_50ohm) the same names are kept for
+    comparison, but dx = 250 nm puts both x targets in the same cell, so the
+    slot_ and metal_ probes there give identical values.
+
 Mask generator and masks (for inputs_microstrip_x_pec_slotgnd)
 --------------------------------------------------------------
 make_microstrip_x_pec_slotgnd_masks.py

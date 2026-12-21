@@ -300,7 +300,7 @@ plt.diag_hi =  Lx/2.  Ly/2. h_sub+2.e-6
 #  V_*     : Ez integrated over the column y = 0, 0 < z < h_sub (voltage probes)
 #  Iloop_* : B integrated on a loop around the strip in a y-z plane (current probes)
 ###############
-warpx.reduced_diags_names = V_src V_m V_mid V_p V_load Iloop_p_top Iloop_p_bottom Iloop_p_ylo Iloop_p_yhi Iloop_m_top Iloop_m_bottom Iloop_m_ylo Iloop_m_yhi
+warpx.reduced_diags_names = V_src V_m V_mid V_p V_load Iloop_p_top Iloop_p_bottom Iloop_p_ylo Iloop_p_yhi Iloop_m_top Iloop_m_bottom Iloop_m_ylo Iloop_m_yhi E_slot_0p5um B_slot_0p5um E_slot_1um B_slot_1um E_slot_2um B_slot_2um E_slot_4um B_slot_4um E_metal_0p5um B_metal_0p5um E_metal_1um B_metal_1um E_metal_2um B_metal_2um E_metal_4um B_metal_4um
 
 # voltage probe positions (x nodes): V_src at the source (x = -L_line/2), V_m at
 # x = -L_line/4, V_mid at x = 0, V_p at x = +L_line/4, V_load at the resistor (x = +L_line/2)
@@ -395,3 +395,121 @@ Iloop_m_yhi.reduction_type = integral
 Iloop_m_yhi.integration_type = volume
 Iloop_m_yhi.intervals = 5
 Iloop_m_yhi.reduced_function(x,y,z) = "(x > xI_m - ddx) * (x < xI_m + ddx) * (y > w_strip/2. + gap*dy - ddy) * (y < w_strip/2. + gap*dy + ddy) * (z > zI_bot) * (z < zI_top)"
+
+# ---------------------------------------------------------------------------
+# Point field probes below the ground plane (E_* : Ex Ey Ez, B_* : Bx By Bz)
+# Same probe set and names as the slotgnd files, for direct comparison. This
+# ground plane is solid, so "slot" and "metal" only name the x positions:
+#   *_slot_*  : target x = 150 nm (where the slotgnd files have a slot centre)
+#   *_metal_* : target x = 0      (where the slotgnd files have metal)
+# With dx = 250 nm both targets lie in the same grid cell (x node 0), so the
+# slot and metal probes report identical values in this file.
+#   all at y = 0 (strip centre line) and d = 0.5, 1, 2, 4 um below the bottom
+#   face of the ground plane, z = 0 (PEC sheet), i.e. z = z_gnd_bot - d
+# Raw(E|B)FieldReduction over the one grid cell [xn, xn+dx) x [0, dy) x
+# [zp, zp+dz), xn = grid node at or below the target x. Point value =
+# column / (dx*dy*dz). Columns: [2] Ex [3] Ey [4] Ez (E_*) or [2] Bx [3] By [4] Bz (B_*).
+# Each component sits at its own Yee location in that cell:
+#   Ey, Ez, Bx on the x node xn;  Ex, By, Bz at xn + dx/2
+#   Ex, Ez, By on the y node 0;   Ey, Bx, Bz at dy/2
+#   Ex, Ey, Bz on the z node zp;  Ez, Bx, By at zp + dz/2
+# ---------------------------------------------------------------------------
+my_constants.z_gnd_bot     = 0.
+my_constants.x_probe_slot  = -Lx/2. + floor((150.e-9 + Lx/2.)/dx + 1.e-6)*dx
+my_constants.x_probe_metal = -Lx/2. + floor((0. + Lx/2.)/dx + 1.e-6)*dx
+
+E_slot_0p5um.type = RawEFieldReduction
+E_slot_0p5um.reduction_type = integral
+E_slot_0p5um.integration_type = volume
+E_slot_0p5um.intervals = 5
+E_slot_0p5um.reduced_function(x,y,z) = "(x > x_probe_slot - 0.25*dx) * (x < x_probe_slot + 0.75*dx) * (y > -0.25*dy) * (y < 0.75*dy) * (z > z_gnd_bot - 0.5e-6 - 0.25*dz) * (z < z_gnd_bot - 0.5e-6 + 0.75*dz)"
+
+B_slot_0p5um.type = RawBFieldReduction
+B_slot_0p5um.reduction_type = integral
+B_slot_0p5um.integration_type = volume
+B_slot_0p5um.intervals = 5
+B_slot_0p5um.reduced_function(x,y,z) = "(x > x_probe_slot - 0.25*dx) * (x < x_probe_slot + 0.75*dx) * (y > -0.25*dy) * (y < 0.75*dy) * (z > z_gnd_bot - 0.5e-6 - 0.25*dz) * (z < z_gnd_bot - 0.5e-6 + 0.75*dz)"
+
+E_slot_1um.type = RawEFieldReduction
+E_slot_1um.reduction_type = integral
+E_slot_1um.integration_type = volume
+E_slot_1um.intervals = 5
+E_slot_1um.reduced_function(x,y,z) = "(x > x_probe_slot - 0.25*dx) * (x < x_probe_slot + 0.75*dx) * (y > -0.25*dy) * (y < 0.75*dy) * (z > z_gnd_bot - 1.e-6 - 0.25*dz) * (z < z_gnd_bot - 1.e-6 + 0.75*dz)"
+
+B_slot_1um.type = RawBFieldReduction
+B_slot_1um.reduction_type = integral
+B_slot_1um.integration_type = volume
+B_slot_1um.intervals = 5
+B_slot_1um.reduced_function(x,y,z) = "(x > x_probe_slot - 0.25*dx) * (x < x_probe_slot + 0.75*dx) * (y > -0.25*dy) * (y < 0.75*dy) * (z > z_gnd_bot - 1.e-6 - 0.25*dz) * (z < z_gnd_bot - 1.e-6 + 0.75*dz)"
+
+E_slot_2um.type = RawEFieldReduction
+E_slot_2um.reduction_type = integral
+E_slot_2um.integration_type = volume
+E_slot_2um.intervals = 5
+E_slot_2um.reduced_function(x,y,z) = "(x > x_probe_slot - 0.25*dx) * (x < x_probe_slot + 0.75*dx) * (y > -0.25*dy) * (y < 0.75*dy) * (z > z_gnd_bot - 2.e-6 - 0.25*dz) * (z < z_gnd_bot - 2.e-6 + 0.75*dz)"
+
+B_slot_2um.type = RawBFieldReduction
+B_slot_2um.reduction_type = integral
+B_slot_2um.integration_type = volume
+B_slot_2um.intervals = 5
+B_slot_2um.reduced_function(x,y,z) = "(x > x_probe_slot - 0.25*dx) * (x < x_probe_slot + 0.75*dx) * (y > -0.25*dy) * (y < 0.75*dy) * (z > z_gnd_bot - 2.e-6 - 0.25*dz) * (z < z_gnd_bot - 2.e-6 + 0.75*dz)"
+
+E_slot_4um.type = RawEFieldReduction
+E_slot_4um.reduction_type = integral
+E_slot_4um.integration_type = volume
+E_slot_4um.intervals = 5
+E_slot_4um.reduced_function(x,y,z) = "(x > x_probe_slot - 0.25*dx) * (x < x_probe_slot + 0.75*dx) * (y > -0.25*dy) * (y < 0.75*dy) * (z > z_gnd_bot - 4.e-6 - 0.25*dz) * (z < z_gnd_bot - 4.e-6 + 0.75*dz)"
+
+B_slot_4um.type = RawBFieldReduction
+B_slot_4um.reduction_type = integral
+B_slot_4um.integration_type = volume
+B_slot_4um.intervals = 5
+B_slot_4um.reduced_function(x,y,z) = "(x > x_probe_slot - 0.25*dx) * (x < x_probe_slot + 0.75*dx) * (y > -0.25*dy) * (y < 0.75*dy) * (z > z_gnd_bot - 4.e-6 - 0.25*dz) * (z < z_gnd_bot - 4.e-6 + 0.75*dz)"
+
+E_metal_0p5um.type = RawEFieldReduction
+E_metal_0p5um.reduction_type = integral
+E_metal_0p5um.integration_type = volume
+E_metal_0p5um.intervals = 5
+E_metal_0p5um.reduced_function(x,y,z) = "(x > x_probe_metal - 0.25*dx) * (x < x_probe_metal + 0.75*dx) * (y > -0.25*dy) * (y < 0.75*dy) * (z > z_gnd_bot - 0.5e-6 - 0.25*dz) * (z < z_gnd_bot - 0.5e-6 + 0.75*dz)"
+
+B_metal_0p5um.type = RawBFieldReduction
+B_metal_0p5um.reduction_type = integral
+B_metal_0p5um.integration_type = volume
+B_metal_0p5um.intervals = 5
+B_metal_0p5um.reduced_function(x,y,z) = "(x > x_probe_metal - 0.25*dx) * (x < x_probe_metal + 0.75*dx) * (y > -0.25*dy) * (y < 0.75*dy) * (z > z_gnd_bot - 0.5e-6 - 0.25*dz) * (z < z_gnd_bot - 0.5e-6 + 0.75*dz)"
+
+E_metal_1um.type = RawEFieldReduction
+E_metal_1um.reduction_type = integral
+E_metal_1um.integration_type = volume
+E_metal_1um.intervals = 5
+E_metal_1um.reduced_function(x,y,z) = "(x > x_probe_metal - 0.25*dx) * (x < x_probe_metal + 0.75*dx) * (y > -0.25*dy) * (y < 0.75*dy) * (z > z_gnd_bot - 1.e-6 - 0.25*dz) * (z < z_gnd_bot - 1.e-6 + 0.75*dz)"
+
+B_metal_1um.type = RawBFieldReduction
+B_metal_1um.reduction_type = integral
+B_metal_1um.integration_type = volume
+B_metal_1um.intervals = 5
+B_metal_1um.reduced_function(x,y,z) = "(x > x_probe_metal - 0.25*dx) * (x < x_probe_metal + 0.75*dx) * (y > -0.25*dy) * (y < 0.75*dy) * (z > z_gnd_bot - 1.e-6 - 0.25*dz) * (z < z_gnd_bot - 1.e-6 + 0.75*dz)"
+
+E_metal_2um.type = RawEFieldReduction
+E_metal_2um.reduction_type = integral
+E_metal_2um.integration_type = volume
+E_metal_2um.intervals = 5
+E_metal_2um.reduced_function(x,y,z) = "(x > x_probe_metal - 0.25*dx) * (x < x_probe_metal + 0.75*dx) * (y > -0.25*dy) * (y < 0.75*dy) * (z > z_gnd_bot - 2.e-6 - 0.25*dz) * (z < z_gnd_bot - 2.e-6 + 0.75*dz)"
+
+B_metal_2um.type = RawBFieldReduction
+B_metal_2um.reduction_type = integral
+B_metal_2um.integration_type = volume
+B_metal_2um.intervals = 5
+B_metal_2um.reduced_function(x,y,z) = "(x > x_probe_metal - 0.25*dx) * (x < x_probe_metal + 0.75*dx) * (y > -0.25*dy) * (y < 0.75*dy) * (z > z_gnd_bot - 2.e-6 - 0.25*dz) * (z < z_gnd_bot - 2.e-6 + 0.75*dz)"
+
+E_metal_4um.type = RawEFieldReduction
+E_metal_4um.reduction_type = integral
+E_metal_4um.integration_type = volume
+E_metal_4um.intervals = 5
+E_metal_4um.reduced_function(x,y,z) = "(x > x_probe_metal - 0.25*dx) * (x < x_probe_metal + 0.75*dx) * (y > -0.25*dy) * (y < 0.75*dy) * (z > z_gnd_bot - 4.e-6 - 0.25*dz) * (z < z_gnd_bot - 4.e-6 + 0.75*dz)"
+
+B_metal_4um.type = RawBFieldReduction
+B_metal_4um.reduction_type = integral
+B_metal_4um.integration_type = volume
+B_metal_4um.intervals = 5
+B_metal_4um.reduced_function(x,y,z) = "(x > x_probe_metal - 0.25*dx) * (x < x_probe_metal + 0.75*dx) * (y > -0.25*dy) * (y < 0.75*dy) * (z > z_gnd_bot - 4.e-6 - 0.25*dz) * (z < z_gnd_bot - 4.e-6 + 0.75*dz)"
