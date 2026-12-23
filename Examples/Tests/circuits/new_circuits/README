@@ -40,7 +40,40 @@ inputs_microstrip_x_thick_slotgnd
     command line:
       main3d.ex inputs_microstrip_x_thick_slotgnd my_constants.slots_on=0
 
-Field probes below the ground plane (all four inputs files)
+inputs_microstrip_x_pec_slotgnd_ramp
+    Low-frequency (e.g. 5 GHz) fields from a short run. Same slot pattern and PEC
+    mask approach as inputs_microstrip_x_pec_slotgnd, but 1 um SiO2, a 40 um line,
+    dx = 50 nm, dy = dz = 250 nm, and a matched resistor (47.7 ohm; use
+    my_constants.R_load=43.2 with the solid ground mask).
+    The source ramps up over 1 ps and then holds; the run (t_stop = 5 ps, ~34,600
+    steps, 6.3M cells) only has to last until the probes settle, not a 200 ps
+    period. See "Low-frequency response from a ramp" below.
+    Slots on/off: "SLOTS ON/OFF" block, as in inputs_microstrip_x_pec_slotgnd.
+
+Note on the source current: in the four pulse inputs files (all but _ramp) the
+source sheet lies on the end face of the SiO2, where the solver uses the average of
+the SiO2 and vacuum permittivities, so the injected current is ~0.63*I_src_amp.
+Z0 from the V and I probes is not affected. The _ramp file accounts for this.
+
+Low-frequency response from a ramp
+----------------------------------
+The problem is linear, so for any probe P and source current I
+    P(f)/I(f) = FT[dP/dt](f) / FT[dI/dt](f),
+and both derivatives are zero once the fields have settled.
+
+extract_ramp_response.py
+    Evaluates this at one frequency for every probe below the ground plane. Needs
+    warpx_used_inputs and diags/reducedfiles from the run (no plotfiles).
+      python extract_ramp_response.py RUN_DIR --freq 5e9 --current 1e-3 --csv out.csv
+    Prints peak amplitude and phase (relative to the source current) for a sine of
+    --current amperes peak, the load voltage and current, and the line's Z0 and v.
+    "drift" is the change over the last 20% of the run; the script warns if a
+    significant component drifts by more than 2% (then increase t_stop).
+    Usable up to ~0.5/T_rise (500 GHz).
+    Ey and Bz are zero at y = 0 by symmetry; the values listed are stored at
+    y = dy/2. The ground plane is floating and 10 um wide, which affects Ez below it.
+
+Field probes below the ground plane (all inputs files)
     E_{slot,metal}_{0p5um,1um,2um,4um} and B_{...}: point values of Ex Ey Ez /
     Bx By Bz at y = 0, 0.5 / 1 / 2 / 4 um below the bottom of the ground plane,
     under the slot nearest the line centre (x = +150 nm, slot_) and under the
@@ -51,19 +84,23 @@ Field probes below the ground plane (all four inputs files)
     comparison, but dx = 250 nm puts both x targets in the same cell, so the
     slot_ and metal_ probes there give identical values.
 
-Mask generator and masks (for inputs_microstrip_x_pec_slotgnd)
---------------------------------------------------------------
+Mask generator and masks (for the two pec_slotgnd inputs files)
+---------------------------------------------------------------
 make_microstrip_x_pec_slotgnd_masks.py
     Reads the dimensions from the inputs file and writes the three masks below
     (float64, shape (n_cellx, n_celly, 1), 1 = metal). Checks that all metal
     edges lie on grid nodes and prints the npy_k_index values to use.
     Rerun it whenever the geometry or grid changes; --set NAME=VALUE overrides
-    constants (e.g. for shrunk test runs), --outdir picks the output directory.
+    constants (e.g. for shrunk test runs), --outdir picks the output directory and
+    --prefix the start of the file names (default microstrip_x_pec_slotgnd).
       python make_microstrip_x_pec_slotgnd_masks.py inputs_microstrip_x_pec_slotgnd
+      python make_microstrip_x_pec_slotgnd_masks.py inputs_microstrip_x_pec_slotgnd_ramp --prefix microstrip_x_pec_slotgnd_ramp
 
 microstrip_x_pec_slotgnd_ground_slotted.npy   ground plane with slots (default)
 microstrip_x_pec_slotgnd_ground_solid.npy     ground plane without slots
 microstrip_x_pec_slotgnd_strip.npy            signal line
+microstrip_x_pec_slotgnd_ramp_{ground_slotted,ground_solid,strip}.npy
+                                              same three layers for the _ramp file
     Keep these in the run directory (the inputs file uses relative paths).
 
 Visualization scripts

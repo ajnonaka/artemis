@@ -59,6 +59,7 @@ def main():
     ap.add_argument("inputs", help="inputs file (inputs_microstrip_x_pec_slotgnd)")
     ap.add_argument("--set", nargs="+", default=[], metavar="NAME=VALUE", help="override my_constants")
     ap.add_argument("--outdir", default=".")
+    ap.add_argument("--prefix", default="microstrip_x_pec_slotgnd", help="output file name prefix")
     args = ap.parse_args()
 
     c = read_constants(args.inputs)
@@ -118,9 +119,9 @@ def main():
 
     os.makedirs(args.outdir, exist_ok=True)
     files = {
-        "microstrip_x_pec_slotgnd_ground_slotted.npy": ground_slotted,
-        "microstrip_x_pec_slotgnd_ground_solid.npy": ground,
-        "microstrip_x_pec_slotgnd_strip.npy": strip,
+        args.prefix + "_ground_slotted.npy": ground_slotted,
+        args.prefix + "_ground_solid.npy": ground,
+        args.prefix + "_strip.npy": strip,
     }
     for fn, mask in files.items():
         np.save(os.path.join(args.outdir, fn), mask.astype(np.float64)[:, :, None])
