@@ -14,6 +14,10 @@ Printed amplitudes are peak values for I0 = --current. "drift" is how much the
 trace still changes over the last 20% of the run, relative to its largest value;
 it should be small for every component that matters.
 
+Probe names give the nominal depth. Ez, Bx and By are stored half a cell higher
+(dz/2 = 0.125 um); the CSV column depth_um is the actual depth of each value.
+The CSV also records the frequency and the source current.
+
 usage: python extract_ramp_response.py RUN_DIR [--freq 5e9] [--current 1e-3] [--csv out.csv]
 """
 import argparse
@@ -113,6 +117,7 @@ def main():
         for kind in ("slot", "metal"):
             for d in ("0p5um", "1um", "2um", "4um"):
                 name = f"{f_}_{kind}_{d}"
+                nominal = float(d[:-2].replace("p", ".")) * 1e-6
                 dat = load(name)
                 P = dat[:, 2:5] / (dx * dy * dz)
                 H = [ft_deriv(dat[:, 1], P[:, q], a.freq) / ref for q in range(3)]
@@ -121,16 +126,17 @@ def main():
                     dr = drift(dat[:, 1], P[:, q])
                     if abs(H[q]) > 0.05 * big:
                         worst = max(worst, dr)
-                    r = (name, f_ + ax, abs(H[q]) * a.current, unit, np.degrees(np.angle(H[q])), 100 * dr)
+                    r = (name, f_ + ax, abs(H[q]) * a.current, unit, np.degrees(np.angle(H[q])), 100 * dr,
+                         1e6 * (nominal - (dz / 2 if f_ + ax in ("Ez", "Bx", "By") else 0.0)), a.freq, a.current)
                     rows.append(r)
                     print(f"{r[0]:15s}{r[1]:5s}{r[2]:12.4e} {r[3]:4s}{r[4]:11.2f}{r[5]:10.2g}")
     print(f"\nlargest drift among the significant components: {100*worst:.2g}%"
           + ("" if worst < 0.02 else "  -> NOT settled, increase my_constants.t_stop"))
     if a.csv:
         with open(a.csv, "w") as fh:
-            fh.write("probe,component,amplitude_peak,unit,phase_deg,drift_percent\n")
+            fh.write("probe,component,amplitude_peak,unit,phase_deg,drift_percent,depth_um,freq_hz,current_a_peak\n")
             for r in rows:
-                fh.write("%s,%s,%.8e,%s,%.4f,%.4g\n" % r)
+                fh.write("%s,%s,%.8e,%s,%.4f,%.4g,%.4g,%.8g,%.8g\n" % r)
 
 
 if __name__ == "__main__":

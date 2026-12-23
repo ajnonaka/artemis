@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """
-Write the numpy PEC-mask layers for inputs_microstrip_x_pec_slotgnd.
+Write the numpy PEC-mask layers for inputs_microstrip_x_pec_slotgnd and
+inputs_microstrip_x_pec_slotgnd_ramp.
 
-Three files (float64, shape (n_cellx, n_celly, 1), 1 = metal cell):
+Three files (float64, shape (n_cellx, n_celly, 1), 1 = metal cell); --prefix changes
+the start of the names:
   microstrip_x_pec_slotgnd_ground_slotted.npy  ground plane with slots under the strip
   microstrip_x_pec_slotgnd_ground_solid.npy    same ground plane, no slots (for comparison)
   microstrip_x_pec_slotgnd_strip.npy           signal line
@@ -16,6 +18,8 @@ All dimensions are read from the inputs file (plain-number my_constants), so the
 masks always match it:
 
   python make_microstrip_x_pec_slotgnd_masks.py inputs_microstrip_x_pec_slotgnd
+  python make_microstrip_x_pec_slotgnd_masks.py inputs_microstrip_x_pec_slotgnd_ramp \
+      --prefix microstrip_x_pec_slotgnd_ramp
 
 Override constants (they must also be overridden on the run's command line), e.g.
 for a short test:
@@ -56,7 +60,7 @@ def read_k_indices(path):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("inputs", help="inputs file (inputs_microstrip_x_pec_slotgnd)")
+    ap.add_argument("inputs", help="inputs file (inputs_microstrip_x_pec_slotgnd or ..._ramp)")
     ap.add_argument("--set", nargs="+", default=[], metavar="NAME=VALUE", help="override my_constants")
     ap.add_argument("--outdir", default=".")
     ap.add_argument("--prefix", default="microstrip_x_pec_slotgnd", help="output file name prefix")

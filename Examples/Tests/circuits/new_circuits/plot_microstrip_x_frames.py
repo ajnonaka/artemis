@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Frame-by-frame visualization of the x-directed thin-film microstrip runs
-(inputs_microstrip_x_pec_50ohm and inputs_microstrip_x_thinfilm).
+Frame-by-frame visualization of the x-directed microstrip runs
+(all inputs_microstrip_x_* files).
 
 Reads AMReX plotfiles directly with numpy (no yt needed), including plotfiles
 restricted with plt.diag_lo/diag_hi, and writes one PNG per plotfile. Each frame
@@ -17,11 +17,11 @@ The geometry (strip, ground plane, substrate) is read from the run's
 warpx_used_inputs (next to the diags directory), since PEC sheets do not show up
 in any plotted field; use --inputs to point at another inputs file.
 
-Give one diags directory, or two to compare (e.g. resistors on vs off):
+Give one diags directory, or two to compare (e.g. resistor on vs off):
 
   python plot_microstrip_x_frames.py run_R/diags --out frames_R
   python plot_microstrip_x_frames.py run_R/diags run_open/diags \
-      --labels "matched loads" "open ends" --out frames_compare
+      --labels "matched load" "open end" --out frames_compare
 
 Frames from different runs are matched by plotfile index, so use the same
 plt.intervals in both runs. Make a movie afterwards with e.g.
@@ -290,7 +290,7 @@ def main():
         av.axhline(0.0, color="0.7", lw=0.5)
         av.set_ylim(-Vmax * 1e3, Vmax * 1e3)
         av.set_xlim(xlim)
-        av.set_xlabel("x (um)    [solid gray: strip ends / resistors, dotted: source]")
+        av.set_xlabel("x (um)    [solid gray: strip ends (source at low x, resistor at high x), dotted: line center]")
         av.set_ylabel("V (mV)")
         av.set_title("line voltage under strip center, V = -int Ez dz (ground to strip)", fontsize=10, loc="right")
         if nr > 1:

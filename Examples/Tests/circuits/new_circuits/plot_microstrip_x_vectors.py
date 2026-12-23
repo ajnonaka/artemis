@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Frame-by-frame E and B vector plots for the x-directed microstrip runs
-(inputs_microstrip_x_pec_50ohm and inputs_microstrip_x_thinfilm).
+(all inputs_microstrip_x_* files).
 
 Companion to plot_microstrip_x_frames.py (same command line; it imports that
 script's plotfile reader and geometry, so keep both files in the same directory).
@@ -9,19 +9,19 @@ For each plotfile it writes one PNG with, for each run, an E panel and a B panel
 arrows = in-plane components of the field, color = |field| (all 3 components).
 The geometry is read from the run's warpx_used_inputs (or --inputs).
 
-Default plane is the line cross-section (y-z) at x = half way between the
-source and the +x strip end, where the quasi-TEM fields lie: E from strip to
-ground, B circling the strip.
+Default plane is the line cross-section (y-z) at x = +L_line/4 (half way
+between the line center and the resistor end), where the quasi-TEM fields lie:
+E between strip and ground, B circling the strip.
 
   python plot_microstrip_x_vectors.py run_R/diags --out vec_R
   python plot_microstrip_x_vectors.py run_R/diags run_open/diags \
-      --labels "matched loads" "open ends" --out vec_compare
+      --labels "matched load" "open end" --out vec_compare
 
 Options:
   --plane yz|xz|xy  slice plane (default yz). xz = side view through y = 0,
                     xy = top view at mid-substrate height
   --slice S         position of the slice along the normal axis, in um
-                    (default: x = half the strip half-length for yz, y = 0 for xz,
+                    (default: x = +L_line/4 for yz, y = 0 for xz,
                     mid-substrate for xy)
   --hlim A B        horizontal axis limits in um (zoom; default for yz: the ground
                     plane +/- 2 um)

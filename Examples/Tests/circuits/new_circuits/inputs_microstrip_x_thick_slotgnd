@@ -5,7 +5,7 @@
 # (same line, slots, source, termination and grid).
 #
 # The conductors are a very high conductivity (sigma_metal = 1e10 S/m, skin depth
-# ~13 nm at 1.5 THz < dz) set by macroscopic.sigma_function, including the slot
+# ~4 nm at 1.5 THz < dz) set by macroscopic.sigma_function, including the slot
 # pattern; the parser evaluates it once at startup, so no numpy files are needed.
 # Slots on/off: my_constants.slots_on = 1 / 0 (structure section below), or
 # override it on the command line:
@@ -263,9 +263,12 @@ my_constants.n_sub_z = h_sub/dz
 # per-edge resistance so that the termination totals R_load
 my_constants.R_edge = R_load * n_strip_y / n_sub_z
 
-# soft source: E += A each step is equivalent to J = -eps*A/dt.
-# Choose A so the total current flowing UP (ground -> strip) through the sheet is I_src_amp.
-my_constants.A_src = -I_src_amp * dt_est / (eps_0 * eps_r_sub * n_strip_y * dx * dy)
+# soft source: E += A each step is equivalent to J = -eps*A/dt, with eps the value the
+# solver uses on the source edges. The source sheet lies on the end face of the
+# substrate (x = -L_line/2 = -L_gnd/2), so that eps is the SiO2/vacuum average.
+# With it, the current flowing UP (ground -> strip) through the sheet is I_src_amp.
+my_constants.eps_r_src = 0.5*(1. + eps_r_sub)
+my_constants.A_src = -I_src_amp * dt_est / (eps_0 * eps_r_src * n_strip_y * dx * dy)
 
 my_constants.T_ramp = n_ramp / f_src
 

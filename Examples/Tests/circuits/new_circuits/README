@@ -50,10 +50,10 @@ inputs_microstrip_x_pec_slotgnd_ramp
     period. See "Low-frequency response from a ramp" below.
     Slots on/off: "SLOTS ON/OFF" block, as in inputs_microstrip_x_pec_slotgnd.
 
-Note on the source current: in the four pulse inputs files (all but _ramp) the
-source sheet lies on the end face of the SiO2, where the solver uses the average of
-the SiO2 and vacuum permittivities, so the injected current is ~0.63*I_src_amp.
-Z0 from the V and I probes is not affected. The _ramp file accounts for this.
+Note on the source current: the source sheet lies on the end face of the SiO2, where
+the solver uses the average of the SiO2 and vacuum permittivities (eps_r_src in the
+inputs files), so that the injected current is I_src_amp. If you move the source off
+that end face, update eps_r_src to match.
 
 Low-frequency response from a ramp
 ----------------------------------
@@ -65,6 +65,7 @@ extract_ramp_response.py
     Evaluates this at one frequency for every probe below the ground plane. Needs
     warpx_used_inputs and diags/reducedfiles from the run (no plotfiles).
       python extract_ramp_response.py RUN_DIR --freq 5e9 --current 1e-3 --csv out.csv
+    The CSV also lists the actual depth of each value, the frequency and the current.
     Prints peak amplitude and phase (relative to the source current) for a sine of
     --current amperes peak, the load voltage and current, and the line's Z0 and v.
     "drift" is the change over the last 20% of the run; the script warns if a
@@ -80,6 +81,9 @@ Field probes below the ground plane (all inputs files)
     metal bar next to it (x = 0, metal_). Each is a single-cell
     Raw(E|B)FieldReduction: point value = columns [2] [3] [4] / (dx*dy*dz),
     each component at its own Yee location in that cell (see the inputs file).
+    Ez, Bx and By are therefore stored dz/2 above the nominal depth: 25 nm where
+    dz = 50 nm, but 125 nm where dz = 250 nm (pec_50ohm and _ramp), e.g. 0.375 um
+    instead of 0.5 um.
     In the solid-ground files (thinfilm, pec_50ohm) the same names are kept for
     comparison, but dx = 250 nm puts both x targets in the same cell, so the
     slot_ and metal_ probes there give identical values.
